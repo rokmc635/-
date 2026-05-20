@@ -1,0 +1,192 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>자료 정리</title>
+<link rel="manifest" href="manifest.json">
+<style>
+body{font-family:sans-serif;margin:0;background:#f3f3f3}
+header{background:#222;color:#fff;padding:12px;text-align:center;font-size:22px;font-weight:bold}
+.container{padding:10px}
+.page-title,.sub-title,.footer-title,input,textarea{
+width:100%;box-sizing:border-box;border:none;padding:8px;border-radius:8px;margin-bottom:8px
+}
+.card{
+background:#fff;padding:10px;border-radius:12px;margin-bottom:14px;
+box-shadow:0 2px 5px rgba(0,0,0,.1)
+}
+.photo{
+width:100%;height:180px;background:#ddd;border-radius:10px;
+display:flex;align-items:center;justify-content:center;
+overflow:hidden;cursor:pointer
+}
+.photo img{width:100%;height:100%;object-fit:cover}
+.grid{display:grid;grid-template-columns:1fr;gap:10px}
+button{
+padding:10px 14px;border:none;border-radius:8px;background:#222;color:#fff;cursor:pointer;margin:4px
+}
+.stats{background:#fff;padding:10px;border-radius:12px;margin-top:10px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<header contenteditable="true" id="mainTitle">자료 정리</header>
+
+<div class="container">
+<input class="page-title" id="pageTitle" placeholder="페이지 제목 입력">
+
+<div id="grid" class="grid"></div>
+
+<div class="stats">
+<h3 contenteditable="true">하단 정보 제목</h3>
+<div id="statsArea"></div>
+</div>
+
+<button onclick="downloadCSV()">CSV 다운로드</button>
+<button onclick="backupData()">백업</button>
+<button onclick="restoreData()">복원</button>
+<button onclick="window.print()">PDF 저장</button>
+
+<input type="file" id="restoreFile" class="hidden">
+</div>
+
+<script>
+const TOTAL = 16;
+const grid = document.getElementById('grid');
+
+function save(){
+ localStorage.setItem('jaryoData', JSON.stringify(data));
+ updateStats();
+}
+
+let data = JSON.parse(localStorage.getItem('jaryoData')) || {
+ title:"",
+ items:Array.from({length:TOTAL},()=>({title:"",text:"",date:"",photo:""}))
+};
+
+document.getElementById('pageTitle').value = data.title || "";
+
+document.getElementById('pageTitle').addEventListener('input',e=>{
+ data.title=e.target.value;
+ save();
+});
+
+for(let i=0;i<TOTAL;i++){
+ const item=data.items[i];
+
+ const card=document.createElement('div');
+ card.className='card';
+
+ card.innerHTML=`
+ <input class="sub-title" placeholder="소제목 입력" value="${item.title || ''}">
+ <div class="photo" id="photo${i}">${item.photo ? `<img src="${item.photo}">` : '사진 터치'}</div>
+ <input type="date" value="${item.date || ''}">
+ <textarea rows="4" placeholder="내용 입력">${item.text || ''}</textarea>
+ <input type="file" accept="image/*" capture="environment" class="hidden" id="file${i}">
+ `;
+
+ const sub=card.querySelector('.sub-title');
+ const date=card.querySelector('input[type=date]');
+ const text=card.querySelector('textarea');
+ const photo=card.querySelector('.photo');
+ const file=card.querySelector('input[type=file]');
+
+ sub.addEventListener('input',()=>{
+  data.items[i].title=sub.value;
+  save();
+ });
+
+ date.addEventListener('input',()=>{
+  data.items[i].date=date.value;
+  save();
+ });
+
+ text.addEventListener('input',()=>{
+  data.items[i].text=text.value;
+  save();
+ });
+
+ photo.addEventListener('click',()=>file.click());
+
+ file.addEventListener('change',e=>{
+  const f=e.target.files[0];
+  if(!f)return;
+
+  const reader=new FileReader();
+  reader.onload=function(ev){
+   data.items[i].photo=ev.target.result;
+   photo.innerHTML=`<img src="${ev.target.result}">`;
+   save();
+  };
+  reader.readAsDataURL(f);
+ });
+
+ grid.appendChild(card);
+}
+
+function updateStats(){
+ let photoCount=0;
+ let filled=0;
+
+ data.items.forEach(i=>{
+  if(i.photo) photoCount++;
+  if(i.title || i.text || i.date) filled++;
+ });
+
+ document.getElementById('statsArea').innerHTML=`
+ 전체 페이지 수: 1<br>
+ 사진 수: ${photoCount}<br>
+ 작성 칸 수: ${filled}<br>
+ 미작성 칸 수: ${TOTAL-filled}
+ `;
+}
+
+function downloadCSV(){
+ let csv="번호,소제목,날짜,내용\n";
+
+ data.items.forEach((i,idx)=>{
+  csv += `${idx+1},"${i.title}","${i.date}","${i.text.replace(/"/g,'""')}"\n`;
+ });
+
+ const blob=new Blob([csv],{type:'text/csv'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='자료정리.csv';
+ a.click();
+}
+
+function backupData(){
+ const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='자료정리_backup.json';
+ a.click();
+}
+
+function restoreData(){
+ document.getElementById('restoreFile').click();
+}
+
+document.getElementById('restoreFile').addEventListener('change',e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+
+ const reader=new FileReader();
+ reader.onload=function(ev){
+  localStorage.setItem('jaryoData',ev.target.result);
+  alert('복원 완료. 앱을 새로고침하세요.');
+ };
+ reader.readAsText(file);
+});
+
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('./service-worker.js');
+}
+
+updateStats();
+</script>
+</body>
+</html>
